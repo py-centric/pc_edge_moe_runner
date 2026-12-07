@@ -277,14 +277,19 @@ impl CheckpointStore for SqliteCheckpointStore {
         
         for line in reader.lines() {
             let line = line?;
-            if line.contains("moe_checkpoint") && line.contains(run_id) {
-                let parts: Vec<&str> = line.split(['(', ')', ',', '\'']).collect();
-                if parts.len() >= 8 {
+            // Skip CREATE TABLE lines, look for INSERT lines
+            if line.contains("INSERT") && line.contains("moe_checkpoint") && line.contains(run_id) {
+                // Parse: INSERT OR REPLACE INTO moe_checkpoint VALUES ('run_id', layer, token, timestamp);
+                let parts: Vec<&str> = line.split(['(', ')', ',', '\''])
+                    .filter(|s| !s.trim().is_empty())
+                    .collect();
+                // parts = ["INSERT OR REPLACE INTO moe_checkpoint VALUES", "run_id", "layer", "token", "timestamp", ";"]
+                if parts.len() >= 6 {
                     return Ok(Some(Checkpoint {
-                        run_id: parts[3].into(),
-                        layer_offset: parts[5].parse()?,
-                        token_offset: parts[6].parse()?,
-                        timestamp: parts[7].trim_end_matches(';').parse()?,
+                        run_id: parts[1].trim().into(),
+                        layer_offset: parts[2].trim().parse()?,
+                        token_offset: parts[3].trim().parse()?,
+                        timestamp: parts[4].trim().trim_end_matches(';').parse()?,
                     }));
                 }
             }
@@ -427,7 +432,7 @@ fn base64_encode(data: &[u8]) -> String {
 }
 
 fn base64_decode(data: &str) -> Result<Vec<u8>> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut result = Vec::new();
     let bytes = data.as_bytes();
     let mut i = 0;

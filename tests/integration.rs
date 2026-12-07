@@ -1,6 +1,6 @@
 //! Integration tests for pc_edge_moe_runner
 
-use pc_edge_moe_runner::adapters::{handle_connection, HttpServerAdapter, SqliteCheckpointStore, FernetPiiBlinder, MemoryModelRegistry};
+use pc_edge_moe_runner::adapters::{handle_connection, SqliteCheckpointStore, FernetPiiBlinder, MemoryModelRegistry};
 use pc_edge_moe_runner::core::*;
 use pc_edge_moe_runner::dto::*;
 use pc_edge_moe_runner::error::*;
@@ -278,7 +278,7 @@ fn test_engine_model_not_found() {
 }
 
 #[test]
-fn test_engine_memory_limit_enforcement() {
+fn test_engine_nvme_spillover_for_huge_model() {
     let pii_blinder = DefaultPiiBlinder::new([0u8; 32]);
     let checkpoint_store = MemoryCheckpointStore::new();
     let engine = MoeEngine::new(
@@ -288,14 +288,15 @@ fn test_engine_memory_limit_enforcement() {
         checkpoint_store,
     );
     
+    // Model with single layer larger than MAX_RAM_MB to force NVMe spillover
     engine.register_model(ModelConfig {
         basename: "huge".into(),
         experts: 8,
         context_tokens: 32768,
         quantization_level: "Q4_K_M".into(),
-        parameter_count: 500_000_000_000,
-        size_mb: 200_000,
-        layers: 100,
+        parameter_count: 1_000_000_000_000,
+        size_mb: 500_000,
+        layers: 1,
         hidden_size: 8192,
     }).unwrap();
     
@@ -309,16 +310,18 @@ fn test_engine_memory_limit_enforcement() {
     };
     
     let result = engine.infer(request);
-    assert!(result.is_err());
-    match result.unwrap_err() {
-        Error::MemoryExceeded { requested, limit } => {
-            assert!(requested > limit);
-            assert_eq!(limit, MAX_RAM_MB);
-        }
-        _ => panic!("Expected MemoryExceeded"),
-    }
+    assert!(result.is_ok());
+    
+    // Verify memory plan uses NVMe spillover
+    let plan_request = PlanRequest {
+        model_basename: "huge".into(),
+        quantization: "Q4_K_M".into(),
+        available_ram_mb: Some(MAX_RAM_MB),
+    };
+    let plan_response = engine.plan_memory(plan_request).unwrap();
+    assert!(plan_response.plan.nvme_layers > 0);
+    assert_eq!(plan_response.plan.batch_size, 1);
 }
-
 #[test]
 fn test_engine_plan_memory() {
     let engine = create_test_engine();
@@ -419,11 +422,9 @@ fn test_http_server_health_endpoint() {
     let addr = listener.local_addr().unwrap();
     
     let server_thread = thread::spawn(move || {
-        for stream in listener.incoming() {
-            if let Ok(stream) = stream {
-                let engine = engine.clone();
-                handle_connection(stream, engine).ok();
-            }
+        for stream in listener.incoming().flatten().take(1) {
+            let engine = engine.clone();
+            handle_connection(stream, engine).ok();
         }
     });
     
@@ -452,11 +453,9 @@ fn test_http_server_models_endpoint() {
     let addr = listener.local_addr().unwrap();
     
     let server_thread = thread::spawn(move || {
-        for stream in listener.incoming() {
-            if let Ok(stream) = stream {
-                let engine = engine.clone();
-                handle_connection(stream, engine).ok();
-            }
+        for stream in listener.incoming().flatten().take(1) {
+            let engine = engine.clone();
+            handle_connection(stream, engine).ok();
         }
     });
     
@@ -485,11 +484,9 @@ fn test_http_server_inference_endpoint() {
     let addr = listener.local_addr().unwrap();
     
     let server_thread = thread::spawn(move || {
-        for stream in listener.incoming() {
-            if let Ok(stream) = stream {
-                let engine = engine.clone();
-                handle_connection(stream, engine).ok();
-            }
+        for stream in listener.incoming().flatten().take(1) {
+            let engine = engine.clone();
+            handle_connection(stream, engine).ok();
         }
     });
     

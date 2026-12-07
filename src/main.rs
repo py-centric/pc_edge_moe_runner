@@ -107,8 +107,8 @@ fn run_server(args: &[String]) -> Result<()> {
         pii_blinder,
         checkpoint_store,
     ));
-    
-    register_default_models(&engine)?;
+
+    register_default_models(&*engine)?;
     
     let server = HttpServerAdapter::new(engine, socket_addr);
     server.run()
@@ -370,9 +370,13 @@ fn run_benchmark(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn register_default_models(
-    engine: &MoeEngine<DefaultMemoryPlanner, DefaultQuantizationCalculator, Box<dyn PiiBlinder + Send + Sync>, Box<dyn CheckpointStore + Send + Sync>>,
-) -> Result<()> {
+fn register_default_models<M, Q, P, S>(engine: &MoeEngine<M, Q, P, S>) -> Result<()>
+where
+    M: MemoryPlanner,
+    Q: QuantizationCalculator,
+    P: PiiBlinder,
+    S: CheckpointStore,
+{
     let models = vec![
         ModelConfig {
             basename: "mixtral-8x7b".into(),
