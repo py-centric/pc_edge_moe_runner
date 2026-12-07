@@ -1,11 +1,12 @@
 //! Integration tests for pc_edge_moe_runner
 
-use pc_edge_moe_runner::adapters::*;
+use pc_edge_moe_runner::adapters::{handle_connection, HttpServerAdapter, SqliteCheckpointStore, FernetPiiBlinder, MemoryModelRegistry};
 use pc_edge_moe_runner::core::*;
 use pc_edge_moe_runner::dto::*;
 use pc_edge_moe_runner::error::*;
 use std::net::{TcpListener, TcpStream};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Read, Write};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -174,7 +175,7 @@ fn test_pii_blinder_tamper_detection() {
     let blinder = FernetPiiBlinder::new([123u8; 32]);
     let plaintext = "secret";
     
-    let mut encrypted = blinder.encrypt(plaintext).unwrap();
+    let encrypted = blinder.encrypt(plaintext).unwrap();
     let bytes = base64_decode(&encrypted).unwrap();
     let mut modified = bytes.clone();
     if modified.len() > 15 {

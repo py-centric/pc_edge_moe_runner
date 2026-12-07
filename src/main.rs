@@ -93,13 +93,13 @@ fn run_server(args: &[String]) -> Result<()> {
     let socket_addr: SocketAddr = SocketAddr::from_str(&addr)
         .map_err(|_| Error::InvalidRequest(format!("Invalid address: {}", addr)))?;
     
-    let pii_blinder: Box<dyn PiiBlinder> = if let Some(key) = fernet_key {
+    let pii_blinder: Box<dyn PiiBlinder + Send + Sync> = if let Some(key) = fernet_key {
         Box::new(FernetPiiBlinder::from_base64(&key)?)
     } else {
         Box::new(DefaultPiiBlinder::from_env()?)
     };
     
-    let checkpoint_store: Box<dyn CheckpointStore> = Box::new(SqliteCheckpointStore::new(&db_path)?);
+    let checkpoint_store: Box<dyn CheckpointStore + Send + Sync> = Box::new(SqliteCheckpointStore::new(&db_path)?);
     
     let engine = Arc::new(MoeEngine::new(
         DefaultMemoryPlanner,
@@ -370,13 +370,9 @@ fn run_benchmark(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn register_default_models<M, Q, P, S>(engine: &MoeEngine<M, Q, P, S>) -> Result<()>
-where
-    M: MemoryPlanner,
-    Q: QuantizationCalculator,
-    P: PiiBlinder,
-    S: CheckpointStore,
-{
+fn register_default_models(
+    engine: &MoeEngine<DefaultMemoryPlanner, DefaultQuantizationCalculator, Box<dyn PiiBlinder + Send + Sync>, Box<dyn CheckpointStore + Send + Sync>>,
+) -> Result<()> {
     let models = vec![
         ModelConfig {
             basename: "mixtral-8x7b".into(),

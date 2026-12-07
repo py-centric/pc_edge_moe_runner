@@ -55,7 +55,7 @@ where
     }
 }
 
-fn handle_connection<M, Q, P, S>(mut stream: TcpStream, engine: Arc<MoeEngine<M, Q, P, S>>) -> Result<()>
+pub fn handle_connection<M, Q, P, S>(mut stream: TcpStream, engine: Arc<MoeEngine<M, Q, P, S>>) -> Result<()>
 where
     M: MemoryPlanner,
     Q: QuantizationCalculator,
@@ -278,7 +278,7 @@ impl CheckpointStore for SqliteCheckpointStore {
         for line in reader.lines() {
             let line = line?;
             if line.contains("moe_checkpoint") && line.contains(run_id) {
-                let parts: Vec<&str> = line.split(|c: char| c == '(' || c == ')' || c == ',' || c == '\'').collect();
+                let parts: Vec<&str> = line.split(['(', ')', ',', '\'']).collect();
                 if parts.len() >= 8 {
                     return Ok(Some(Checkpoint {
                         run_id: parts[3].into(),
@@ -378,6 +378,12 @@ impl MemoryModelRegistry {
             registry.register(model).unwrap();
         }
         registry
+    }
+}
+
+impl Default for MemoryModelRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

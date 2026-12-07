@@ -341,6 +341,13 @@ pub trait CheckpointStore: Send + Sync {
     fn load(&self, run_id: &str) -> Result<Option<Checkpoint>>;
 }
 
+/// Model Registry trait (Driven Port)
+pub trait ModelRegistry: Send + Sync {
+    fn register(&self, config: ModelConfig) -> Result<()>;
+    fn get(&self, basename: &str) -> Result<ModelConfig>;
+    fn list(&self) -> Vec<ModelConfig>;
+}
+
 /// In-memory checkpoint store (for testing)
 pub struct MemoryCheckpointStore {
     store: Arc<Mutex<HashMap<String, Checkpoint>>>,
@@ -349,6 +356,12 @@ pub struct MemoryCheckpointStore {
 impl MemoryCheckpointStore {
     pub fn new() -> Self {
         Self { store: Arc::new(Mutex::new(HashMap::new())) }
+    }
+}
+
+impl Default for MemoryCheckpointStore {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -444,7 +457,7 @@ fn find_index(alphabet: &[u8], c: u8) -> Result<u8> {
 
 fn hex_decode(hex: &str) -> Result<Vec<u8>> {
     let hex = hex.trim();
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return Err(Error::PiiError("Hex string must have even length".into()));
     }
     let mut result = Vec::with_capacity(hex.len() / 2);
@@ -475,20 +488,20 @@ fn estimate_monthly_cost_cents(ram_mb: u64, _tokens_per_sec: f32) -> u64 {
     (monthly_usd * usd_to_zar * 100.0) as u64
 }
 
-// Blanket implementations for Box<dyn Trait>
-impl MemoryPlanner for Box<dyn MemoryPlanner> {
+// Blanket implementations for Box<dyn Trait> to allow trait objects as concrete types
+impl MemoryPlanner for Box<dyn MemoryPlanner + Send + Sync> {
     fn plan(&self, model: &ModelConfig, max_tokens: u32) -> Result<MemoryPlan> {
         (**self).plan(model, max_tokens)
     }
 }
 
-impl QuantizationCalculator for Box<dyn QuantizationCalculator> {
+impl QuantizationCalculator for Box<dyn QuantizationCalculator + Send + Sync> {
     fn calculate_fit(&self, model: &ModelConfig, quantization: &str, available_ram_mb: u64) -> Result<QuantizationFit> {
         (**self).calculate_fit(model, quantization, available_ram_mb)
     }
 }
 
-impl PiiBlinder for Box<dyn PiiBlinder> {
+impl PiiBlinder for Box<dyn PiiBlinder + Send + Sync> {
     fn encrypt(&self, plaintext: &str) -> Result<String> {
         (**self).encrypt(plaintext)
     }
@@ -497,7 +510,7 @@ impl PiiBlinder for Box<dyn PiiBlinder> {
     }
 }
 
-impl CheckpointStore for Box<dyn CheckpointStore> {
+impl CheckpointStore for Box<dyn CheckpointStore + Send + Sync> {
     fn save(&self, checkpoint: Checkpoint) -> Result<()> {
         (**self).save(checkpoint)
     }
@@ -505,3 +518,16 @@ impl CheckpointStore for Box<dyn CheckpointStore> {
         (**self).load(run_id)
     }
 }
+
+impl ModelRegistry for Box<dyn ModelRegistry + Send + Sync> {
+    fn register(&self, config: ModelConfig) -> Result<()> {
+        (**self).register(config)
+    }
+    fn get(&self, basename: &str) -> Result<ModelConfig> {
+        (**self).get(basename)
+    }
+    fn list(&self) -> Vec<ModelConfig> {
+        (**self).list()
+    }
+}
+
