@@ -1,0 +1,25 @@
+version: '3'
+tasks:
+  install:
+    cmds:
+      - cargo fetch
+  fmt:
+    cmds:
+      - cargo fmt
+  lint:
+    cmds:
+      - cargo clippy --all-targets -- -D warnings
+  test:fast:
+    cmds:
+      - cargo test
+  test:
+    cmds:
+      - cargo test
+  audit:
+    cmds:
+      - python3 -c "import pathlib; bad=[str(p) for p in pathlib.Path('.').rglob('*') if p.is_file() and p.suffix in ('.rs','.md','.toml','.yml') and ('\u2014' in p.read_text(errors='ignore') or '\u2013' in p.read_text(errors='ignore'))]; assert not bad, bad; print('OK: 0 em/en-dashes')"
+  clean:
+    cmds:
+      - cargo clean
+  ci:
+    deps: [lint, test, audit]

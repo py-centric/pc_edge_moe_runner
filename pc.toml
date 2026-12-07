@@ -1,0 +1,15 @@
+[project]
+name = "pc_edge_moe_runner"
+layer = "layer0_foundations"
+layer_code = "L0"
+version = "0.1.0"
+engagement_tier = "internal-adjacent"
+license_posture = "osi-permissive"
+license = "MIT"
+spec = "docs/subsystems/layer0_foundations/pc_edge_moe_runner.md"
+
+[surfaces]
+ui = { status = "none", target = "none" }
+tui = { status = "none", target = "none" }
+cli = { status = "active", target = "rust-binary" }
+mcp = { status = "active", target = "stdio-jsonrpc" }
