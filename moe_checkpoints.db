@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS moe_checkpoint (run_id TEXT PRIMARY KEY, layer_offset INTEGER, token_offset INTEGER, timestamp INTEGER);
+CREATE TABLE IF NOT EXISTS pii_index (fingerprint TEXT PRIMARY KEY, encrypted_blob TEXT, source TEXT);
+INSERT OR REPLACE INTO moe_checkpoint VALUES ('cmpl-11951947019375420918', 0, 31, 1796682653);
