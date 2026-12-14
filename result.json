@@ -1,0 +1,35 @@
+{
+  "status": "complete",
+  "file_created": "tests/use_case_scenarios.rs",
+  "tests": [
+    {
+      "name": "ac1_memory_budget_and_expert_tiering_within_16gb_ceiling",
+      "coverage": "RAM/NVMe memory budget & expert tiering plan within <= 16 GB RAM ceiling"
+    },
+    {
+      "name": "ac2_deterministic_expert_routing_and_scheduling_across_prompts",
+      "coverage": "deterministic expert routing/scheduling across prompts"
+    },
+    {
+      "name": "ac3_openai_compatible_localhost_json_contract_validation",
+      "coverage": "OpenAI-compatible localhost request/response JSON contract validation"
+    },
+    {
+      "name": "ac4_quantized_model_config_and_cache_eviction_reuse_behavior",
+      "coverage": "quantized model config & cache eviction/reuse behavior"
+    },
+    {
+      "name": "ac5_invalid_config_insufficient_memory_and_malformed_requests_fail_closed",
+      "coverage": "invalid config / insufficient memory / malformed request fail-closed error handling"
+    }
+  ],
+  "commands_run": {
+    "cargo_fmt_all": "passed",
+    "cargo_clippy_workspace_all_targets_D_warnings": "passed (zero warnings)",
+    "cargo_test_workspace": "passed (32/32 tests: 27 existing + 5 new)"
+  },
+  "constraints": {
+    "only_real_exported_apis": true,
+    "zero_em_dashes_or_en_dashes": true
+  }
+}

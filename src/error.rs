@@ -28,10 +28,18 @@ impl fmt::Display for Error {
             Error::InvalidRequest(msg) => write!(f, "Invalid request: {}", msg),
             Error::ModelNotFound(name) => write!(f, "Model not found: {}", name),
             Error::MemoryExceeded { requested, limit } => {
-                write!(f, "Memory exceeded: requested {} MB, limit {} MB", requested, limit)
+                write!(
+                    f,
+                    "Memory exceeded: requested {} MB, limit {} MB",
+                    requested, limit
+                )
             }
             Error::BudgetExceeded { requested, limit } => {
-                write!(f, "Budget exceeded: requested {} cents, limit {} cents", requested, limit)
+                write!(
+                    f,
+                    "Budget exceeded: requested {} cents, limit {} cents",
+                    requested, limit
+                )
             }
             Error::QuantizationError(msg) => write!(f, "Quantization error: {}", msg),
             Error::PiiError(msg) => write!(f, "PII error: {}", msg),

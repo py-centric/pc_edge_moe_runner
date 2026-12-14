@@ -19,4 +19,6 @@ pub trait CliInterface: Send + Sync {
 }
 
 // Re-export driven port traits from core to avoid duplication
-pub use crate::core::{MemoryPlanner, QuantizationCalculator, PiiBlinder, CheckpointStore, ModelRegistry};
+pub use crate::core::{
+    CheckpointStore, MemoryPlanner, ModelRegistry, PiiBlinder, QuantizationCalculator,
+};

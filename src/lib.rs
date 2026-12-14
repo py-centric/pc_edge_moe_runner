@@ -1,18 +1,21 @@
 //! pc_edge_moe_runner - Sovereign RAM/NVMe Edge MoE Runner
 //! Hexagonal Architecture: Core domain, Driver/Driven ports, Adapters
 
-pub mod core;
-pub mod ports;
 pub mod adapters;
+pub mod core;
 pub mod dto;
 pub mod error;
+pub mod ports;
 
 // Re-export core types (not ports to avoid ambiguity)
-pub use core::{
-    MoeEngine, DefaultMemoryPlanner, DefaultQuantizationCalculator, DefaultPiiBlinder,
-    MemoryCheckpointStore, MemoryPlanner, QuantizationCalculator, PiiBlinder, CheckpointStore,
-    ModelRegistry,
+pub use adapters::{
+    handle_connection, FernetPiiBlinder, HttpServerAdapter, MemoryModelRegistry,
+    SqliteCheckpointStore,
 };
-pub use adapters::{HttpServerAdapter, SqliteCheckpointStore, FernetPiiBlinder, MemoryModelRegistry, handle_connection};
+pub use core::{
+    CheckpointStore, DefaultMemoryPlanner, DefaultPiiBlinder, DefaultQuantizationCalculator,
+    MemoryCheckpointStore, MemoryPlanner, ModelRegistry, MoeEngine, PiiBlinder,
+    QuantizationCalculator,
+};
 pub use dto::*;
 pub use error::*;

@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Core MoE Engine - pure domain logic, no external dependencies
-pub struct MoeEngine<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointStore> {
+pub struct MoeEngine<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointStore>
+{
     memory_planner: M,
     quantization_calc: Q,
     pii_blinder: P,
@@ -34,20 +35,32 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
             models: Arc::new(Mutex::new(HashMap::new())),
             current_memory_mb: Arc::new(Mutex::new(0)),
             rng_state: Arc::new(Mutex::new(
-                SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos() as u64,
             )),
         }
     }
 
     pub fn register_model(&self, config: ModelConfig) -> Result<()> {
-        let mut models = self.models.lock().map_err(|_| Error::ServerError("lock poisoned".into()))?;
+        let mut models = self
+            .models
+            .lock()
+            .map_err(|_| Error::ServerError("lock poisoned".into()))?;
         models.insert(config.basename.clone(), config);
         Ok(())
     }
 
     pub fn get_model(&self, basename: &str) -> Result<ModelConfig> {
-        let models = self.models.lock().map_err(|_| Error::ServerError("lock poisoned".into()))?;
-        models.get(basename).cloned().ok_or_else(|| Error::ModelNotFound(basename.into()))
+        let models = self
+            .models
+            .lock()
+            .map_err(|_| Error::ServerError("lock poisoned".into()))?;
+        models
+            .get(basename)
+            .cloned()
+            .ok_or_else(|| Error::ModelNotFound(basename.into()))
     }
 
     pub fn quantization_calculator(&self) -> &Q {
@@ -62,21 +75,23 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
     /// Generate inference response (simulated for stdlib-only implementation)
     pub fn infer(&self, request: InferenceRequest) -> Result<InferenceResponse> {
         request.validate()?;
-        
+
         let model = self.get_model(&request.model)?;
-        let plan = self.memory_planner.plan(&model, request.max_tokens.unwrap_or(512))?;
-        
+        let plan = self
+            .memory_planner
+            .plan(&model, request.max_tokens.unwrap_or(512))?;
+
         self.check_memory_limit(plan.ram_usage_mb)?;
-        
+
         let _blind_indices = self.process_pii(&request.prompt)?;
-        
+
         let start = Instant::now();
         let generated_text = self.simulate_generation(&model, &request, plan.batch_size)?;
         let _elapsed_ms = start.elapsed().as_millis() as u64;
-        
+
         let prompt_tokens = estimate_tokens(&request.prompt);
         let completion_tokens = estimate_tokens(&generated_text);
-        
+
         let response = InferenceResponse {
             id: format!("cmpl-{}", self.next_random()),
             object: "text_completion".into(),
@@ -94,14 +109,14 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
                 total_tokens: prompt_tokens + completion_tokens,
             },
         };
-        
+
         self.checkpoint_store.save(Checkpoint {
             run_id: response.id.clone(),
             layer_offset: 0,
             token_offset: completion_tokens,
             timestamp: current_timestamp(),
         })?;
-        
+
         Ok(response)
     }
 
@@ -115,10 +130,16 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
     }
 
     fn check_memory_limit(&self, required_mb: u64) -> Result<()> {
-        let mut current = self.current_memory_mb.lock().map_err(|_| Error::ServerError("lock poisoned".into()))?;
+        let mut current = self
+            .current_memory_mb
+            .lock()
+            .map_err(|_| Error::ServerError("lock poisoned".into()))?;
         let new_total = *current + required_mb;
         if new_total > MAX_RAM_MB {
-            return Err(Error::MemoryExceeded { requested: new_total, limit: MAX_RAM_MB });
+            return Err(Error::MemoryExceeded {
+                requested: new_total,
+                limit: MAX_RAM_MB,
+            });
         }
         *current = new_total;
         Ok(())
@@ -127,7 +148,7 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
     fn process_pii(&self, prompt: &str) -> Result<Vec<PiiBlindIndex>> {
         let mut indices = Vec::new();
         let words: Vec<&str> = prompt.split_whitespace().collect();
-        
+
         for word in words {
             if looks_like_pii(word) {
                 let fingerprint = sha256_hex(word.as_bytes());
@@ -144,10 +165,15 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
         Ok(indices)
     }
 
-    fn simulate_generation(&self, model: &ModelConfig, request: &InferenceRequest, batch_size: u32) -> Result<String> {
+    fn simulate_generation(
+        &self,
+        model: &ModelConfig,
+        request: &InferenceRequest,
+        batch_size: u32,
+    ) -> Result<String> {
         let max_tokens = request.max_tokens.unwrap_or(512).min(8192);
         let temp = request.temperature.unwrap_or(0.7);
-        
+
         let mut output = String::with_capacity(max_tokens as usize * 4);
         output.push_str("Generated response for model ");
         output.push_str(&model.basename);
@@ -160,31 +186,42 @@ impl<M: MemoryPlanner, Q: QuantizationCalculator, P: PiiBlinder, S: CheckpointSt
         output.push_str(". Experts: ");
         output.push_str(&model.experts.to_string());
         output.push('.');
-        
+
         Ok(output)
     }
 
     pub fn plan_memory(&self, request: PlanRequest) -> Result<PlanResponse> {
         let model = self.get_model(&request.model_basename)?;
         let available_ram = request.available_ram_mb.unwrap_or(MAX_RAM_MB);
-        
+
         let plan = self.memory_planner.plan(&model, 512)?;
-        let fit = self.quantization_calc.calculate_fit(&model, &request.quantization, available_ram)?;
-        
+        let fit =
+            self.quantization_calc
+                .calculate_fit(&model, &request.quantization, available_ram)?;
+
         let mut warnings = Vec::new();
         if !fit.fits_in_ram {
             warnings.push("Model exceeds RAM limit, NVMe spillover required".into());
         }
         if fit.monthly_cost_cents > MONTHLY_BUDGET_CENTS {
-            warnings.push(format!("Estimated monthly cost {} cents exceeds budget {} cents", 
-                fit.monthly_cost_cents, MONTHLY_BUDGET_CENTS));
+            warnings.push(format!(
+                "Estimated monthly cost {} cents exceeds budget {} cents",
+                fit.monthly_cost_cents, MONTHLY_BUDGET_CENTS
+            ));
         }
-        
-        Ok(PlanResponse { plan, fit, warnings })
+
+        Ok(PlanResponse {
+            plan,
+            fit,
+            warnings,
+        })
     }
 
     pub fn get_memory_usage(&self) -> u64 {
-        *self.current_memory_mb.lock().unwrap_or_else(|e| e.into_inner())
+        *self
+            .current_memory_mb
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -199,19 +236,19 @@ pub struct DefaultMemoryPlanner;
 impl MemoryPlanner for DefaultMemoryPlanner {
     fn plan(&self, model: &ModelConfig, _max_tokens: u32) -> Result<MemoryPlan> {
         let layer_size_mb = model.size_mb / model.layers.max(1) as u64;
-        
+
         let total_layers = model.layers;
         let ram_budget_mb = MAX_RAM_MB;
-        
+
         let max_ram_layers = (ram_budget_mb / layer_size_mb.max(1)).min(total_layers as u64) as u32;
         let cpu_layers = (total_layers as f32 * 0.3) as u32;
         let ram_layers = max_ram_layers.min(total_layers.saturating_sub(cpu_layers));
         let nvme_layers = total_layers.saturating_sub(cpu_layers + ram_layers);
-        
+
         let ram_usage_mb = (ram_layers as u64) * layer_size_mb;
         let nvme_usage_mb = (nvme_layers as u64) * layer_size_mb;
         let batch_size = if nvme_layers > 0 { 1 } else { 4 };
-        
+
         Ok(MemoryPlan {
             model: model.basename.clone(),
             total_layers,
@@ -227,14 +264,24 @@ impl MemoryPlanner for DefaultMemoryPlanner {
 
 /// Quantization Calculator trait (Driven Port)
 pub trait QuantizationCalculator: Send + Sync {
-    fn calculate_fit(&self, model: &ModelConfig, quantization: &str, available_ram_mb: u64) -> Result<QuantizationFit>;
+    fn calculate_fit(
+        &self,
+        model: &ModelConfig,
+        quantization: &str,
+        available_ram_mb: u64,
+    ) -> Result<QuantizationFit>;
 }
 
 /// Default quantization calculator
 pub struct DefaultQuantizationCalculator;
 
 impl QuantizationCalculator for DefaultQuantizationCalculator {
-    fn calculate_fit(&self, model: &ModelConfig, quantization: &str, available_ram_mb: u64) -> Result<QuantizationFit> {
+    fn calculate_fit(
+        &self,
+        model: &ModelConfig,
+        quantization: &str,
+        available_ram_mb: u64,
+    ) -> Result<QuantizationFit> {
         let quant_multiplier = match quantization {
             "Q2_K" => 0.25,
             "Q3_K_M" => 0.30,
@@ -247,17 +294,26 @@ impl QuantizationCalculator for DefaultQuantizationCalculator {
             "Q8_0" => 0.75,
             "F16" => 1.0,
             "F32" => 2.0,
-            _ => return Err(Error::QuantizationError(format!("Unknown quantization: {}", quantization))),
+            _ => {
+                return Err(Error::QuantizationError(format!(
+                    "Unknown quantization: {}",
+                    quantization
+                )))
+            }
         };
-        
+
         let base_size_mb = model.size_mb;
         let quantized_size_mb = (base_size_mb as f32 * quant_multiplier) as u64;
         let expert_overhead = (model.experts as u64 * 50).min(500);
         let total_ram_required = quantized_size_mb + expert_overhead + 1024;
-        
+
         let fits_in_ram = total_ram_required <= available_ram_mb;
-        let nvme_spillover_mb = if fits_in_ram { 0 } else { total_ram_required - available_ram_mb };
-        
+        let nvme_spillover_mb = if fits_in_ram {
+            0
+        } else {
+            total_ram_required - available_ram_mb
+        };
+
         let tokens_per_sec = match quantization {
             q if q.starts_with('Q') && q.contains("2") => 45.0,
             q if q.starts_with('Q') && q.contains("3") => 38.0,
@@ -269,9 +325,9 @@ impl QuantizationCalculator for DefaultQuantizationCalculator {
             "F32" => 4.0,
             _ => 25.0,
         };
-        
+
         let monthly_cost_cents = estimate_monthly_cost_cents(total_ram_required, tokens_per_sec);
-        
+
         Ok(QuantizationFit {
             model: model.basename.clone(),
             quantization: quantization.into(),
@@ -299,9 +355,10 @@ impl DefaultPiiBlinder {
     pub fn new(key: [u8; 32]) -> Self {
         Self { key }
     }
-    
+
     pub fn from_env() -> Result<Self> {
-        let key_str = std::env::var("PC_FERNET_KEY").unwrap_or_else(|_| "0123456789abcdef0123456789abcdef".into());
+        let key_str = std::env::var("PC_FERNET_KEY")
+            .unwrap_or_else(|_| "0123456789abcdef0123456789abcdef".into());
         let mut key = [0u8; 32];
         let bytes = hex_decode(&key_str).map_err(|_| Error::PiiError("Invalid hex key".into()))?;
         if bytes.len() != 32 {
@@ -321,9 +378,10 @@ impl PiiBlinder for DefaultPiiBlinder {
         }
         Ok(base64_encode(&result))
     }
-    
+
     fn decrypt(&self, ciphertext: &str) -> Result<String> {
-        let decoded = base64_decode(ciphertext).map_err(|_| Error::PiiError("Invalid base64".into()))?;
+        let decoded =
+            base64_decode(ciphertext).map_err(|_| Error::PiiError("Invalid base64".into()))?;
         if decoded.len() < 7 || &decoded[..7] != b"FERNET:" {
             return Err(Error::PiiError("Invalid token format".into()));
         }
@@ -355,7 +413,9 @@ pub struct MemoryCheckpointStore {
 
 impl MemoryCheckpointStore {
     pub fn new() -> Self {
-        Self { store: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            store: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 }
 
@@ -367,13 +427,19 @@ impl Default for MemoryCheckpointStore {
 
 impl CheckpointStore for MemoryCheckpointStore {
     fn save(&self, checkpoint: Checkpoint) -> Result<()> {
-        let mut store = self.store.lock().map_err(|_| Error::StorageError("lock poisoned".into()))?;
+        let mut store = self
+            .store
+            .lock()
+            .map_err(|_| Error::StorageError("lock poisoned".into()))?;
         store.insert(checkpoint.run_id.clone(), checkpoint);
         Ok(())
     }
-    
+
     fn load(&self, run_id: &str) -> Result<Option<Checkpoint>> {
-        let store = self.store.lock().map_err(|_| Error::StorageError("lock poisoned".into()))?;
+        let store = self
+            .store
+            .lock()
+            .map_err(|_| Error::StorageError("lock poisoned".into()))?;
         Ok(store.get(run_id).cloned())
     }
 }
@@ -392,11 +458,11 @@ fn current_timestamp() -> u64 {
 }
 
 fn looks_like_pii(word: &str) -> bool {
-    word.contains('@') || 
-    word.chars().filter(|c| c.is_ascii_digit()).count() >= 10 ||
-    word.starts_with("RSA") ||
-    word.starts_with("sk-") ||
-    word.len() > 20 && word.chars().all(|c| c.is_alphanumeric())
+    word.contains('@')
+        || word.chars().filter(|c| c.is_ascii_digit()).count() >= 10
+        || word.starts_with("RSA")
+        || word.starts_with("sk-")
+        || word.len() > 20 && word.chars().all(|c| c.is_alphanumeric())
 }
 
 fn sha256_hex(data: &[u8]) -> String {
@@ -416,11 +482,19 @@ fn base64_encode(data: &[u8]) -> String {
         let b1 = data[i];
         let b2 = if i + 1 < data.len() { data[i + 1] } else { 0 };
         let b3 = if i + 2 < data.len() { data[i + 2] } else { 0 };
-        
+
         result.push(ALPHABET[(b1 >> 2) as usize] as char);
         result.push(ALPHABET[((b1 & 0x03) << 4 | b2 >> 4) as usize] as char);
-        result.push(if i + 1 < data.len() { ALPHABET[((b2 & 0x0F) << 2 | b3 >> 6) as usize] as char } else { '=' });
-        result.push(if i + 2 < data.len() { ALPHABET[(b3 & 0x3F) as usize] as char } else { '=' });
+        result.push(if i + 1 < data.len() {
+            ALPHABET[((b2 & 0x0F) << 2 | b3 >> 6) as usize] as char
+        } else {
+            '='
+        });
+        result.push(if i + 2 < data.len() {
+            ALPHABET[(b3 & 0x3F) as usize] as char
+        } else {
+            '='
+        });
         i += 3;
     }
     result
@@ -433,10 +507,22 @@ fn base64_decode(data: &str) -> Result<Vec<u8>> {
     let mut i = 0;
     while i < bytes.len() {
         let c1 = find_index(ALPHABET, bytes[i])?;
-        let c2 = if i + 1 < bytes.len() { find_index(ALPHABET, bytes[i + 1])? } else { 0 };
-        let c3 = if i + 2 < bytes.len() && bytes[i + 2] != b'=' { find_index(ALPHABET, bytes[i + 2])? } else { 0 };
-        let c4 = if i + 3 < bytes.len() && bytes[i + 3] != b'=' { find_index(ALPHABET, bytes[i + 3])? } else { 0 };
-        
+        let c2 = if i + 1 < bytes.len() {
+            find_index(ALPHABET, bytes[i + 1])?
+        } else {
+            0
+        };
+        let c3 = if i + 2 < bytes.len() && bytes[i + 2] != b'=' {
+            find_index(ALPHABET, bytes[i + 2])?
+        } else {
+            0
+        };
+        let c4 = if i + 3 < bytes.len() && bytes[i + 3] != b'=' {
+            find_index(ALPHABET, bytes[i + 3])?
+        } else {
+            0
+        };
+
         result.push((c1 << 2) | (c2 >> 4));
         if i + 2 < bytes.len() && bytes[i + 2] != b'=' {
             result.push(((c2 & 0x0F) << 4) | (c3 >> 2));
@@ -450,7 +536,9 @@ fn base64_decode(data: &str) -> Result<Vec<u8>> {
 }
 
 fn find_index(alphabet: &[u8], c: u8) -> Result<u8> {
-    alphabet.iter().position(|&x| x == c)
+    alphabet
+        .iter()
+        .position(|&x| x == c)
         .map(|i| i as u8)
         .ok_or_else(|| Error::PiiError("Invalid base64 character".into()))
 }
@@ -496,7 +584,12 @@ impl MemoryPlanner for Box<dyn MemoryPlanner + Send + Sync> {
 }
 
 impl QuantizationCalculator for Box<dyn QuantizationCalculator + Send + Sync> {
-    fn calculate_fit(&self, model: &ModelConfig, quantization: &str, available_ram_mb: u64) -> Result<QuantizationFit> {
+    fn calculate_fit(
+        &self,
+        model: &ModelConfig,
+        quantization: &str,
+        available_ram_mb: u64,
+    ) -> Result<QuantizationFit> {
         (**self).calculate_fit(model, quantization, available_ram_mb)
     }
 }
@@ -530,4 +623,3 @@ impl ModelRegistry for Box<dyn ModelRegistry + Send + Sync> {
         (**self).list()
     }
 }
-

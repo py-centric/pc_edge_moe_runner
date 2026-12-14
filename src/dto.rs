@@ -23,11 +23,15 @@ impl InferenceRequest {
             return Err(crate::Error::InvalidRequest("model is required".into()));
         }
         if self.prompt.len() > 16384 {
-            return Err(crate::Error::InvalidRequest("prompt too long (max 16384 chars)".into()));
+            return Err(crate::Error::InvalidRequest(
+                "prompt too long (max 16384 chars)".into(),
+            ));
         }
         if let Some(temp) = self.temperature {
             if !(0.0..=2.0).contains(&temp) {
-                return Err(crate::Error::InvalidRequest("temperature must be 0.0-2.0".into()));
+                return Err(crate::Error::InvalidRequest(
+                    "temperature must be 0.0-2.0".into(),
+                ));
             }
         }
         if let Some(top_p) = self.top_p {
@@ -37,7 +41,9 @@ impl InferenceRequest {
         }
         if let Some(max_tokens) = self.max_tokens {
             if !(1..=8192).contains(&max_tokens) {
-                return Err(crate::Error::InvalidRequest("max_tokens must be 1-8192".into()));
+                return Err(crate::Error::InvalidRequest(
+                    "max_tokens must be 1-8192".into(),
+                ));
             }
         }
         Ok(())
@@ -289,21 +295,21 @@ fn parse_inference_request(json: &str) -> crate::Result<InferenceRequest> {
     if !json.starts_with('{') || !json.ends_with('}') {
         return Err(crate::Error::InvalidRequest("Invalid JSON".into()));
     }
-    
+
     let mut model = String::new();
     let mut prompt = String::new();
     let mut temperature = None;
     let mut top_p = None;
     let mut max_tokens = None;
     let mut stream = None;
-    
-    let content = &json[1..json.len()-1];
+
+    let content = &json[1..json.len() - 1];
     for pair in content.split(',') {
         let pair = pair.trim();
         if let Some((key, value)) = pair.split_once(':') {
             let key = key.trim().trim_matches('"');
             let value = value.trim();
-            
+
             match key {
                 "model" => model = value.trim_matches('"').to_string(),
                 "prompt" => prompt = value.trim_matches('"').to_string(),
@@ -315,7 +321,7 @@ fn parse_inference_request(json: &str) -> crate::Result<InferenceRequest> {
             }
         }
     }
-    
+
     Ok(InferenceRequest {
         model,
         prompt,
@@ -342,7 +348,10 @@ fn format_choice(c: &Choice) -> String {
 }
 
 fn format_usage(u: &Usage) -> String {
-    format!(r#"{{"prompt_tokens":{},"completion_tokens":{},"total_tokens":{}}}"#, u.prompt_tokens, u.completion_tokens, u.total_tokens)
+    format!(
+        r#"{{"prompt_tokens":{},"completion_tokens":{},"total_tokens":{}}}"#,
+        u.prompt_tokens, u.completion_tokens, u.total_tokens
+    )
 }
 
 fn format_inference_response(resp: &InferenceResponse) -> String {
@@ -372,14 +381,21 @@ fn format_model_permission(p: &ModelPermission) -> String {
         p.allow_view,
         p.allow_fine_tuning,
         escape_json(&p.organization),
-        p.group.as_ref().map(|g| format!(r#""{}""#, escape_json(g))).unwrap_or("null".into()),
+        p.group
+            .as_ref()
+            .map(|g| format!(r#""{}""#, escape_json(g)))
+            .unwrap_or("null".into()),
         p.is_blocking
     )
 }
 
 fn format_model_info(m: &ModelInfo) -> String {
     let permissions_json: Vec<String> = m.permission.iter().map(format_model_permission).collect();
-    let parent_json = m.parent.as_ref().map(|p| format!(r#""{}""#, escape_json(p))).unwrap_or("null".into());
+    let parent_json = m
+        .parent
+        .as_ref()
+        .map(|p| format!(r#""{}""#, escape_json(p)))
+        .unwrap_or("null".into());
     format!(
         r#"{{"id":"{}","object":"{}","created":{},"owned_by":"{}","permission":[{}],"root":"{}","parent":{}}}"#,
         escape_json(&m.id),
@@ -394,7 +410,11 @@ fn format_model_info(m: &ModelInfo) -> String {
 
 fn format_models_response(resp: &ModelsResponse) -> String {
     let data_json: Vec<String> = resp.data.iter().map(format_model_info).collect();
-    format!(r#"{{"object":"{}","data":[{}]}}"#, escape_json(&resp.object), data_json.join(","))
+    format!(
+        r#"{{"object":"{}","data":[{}]}}"#,
+        escape_json(&resp.object),
+        data_json.join(",")
+    )
 }
 
 fn format_health_response(h: &HealthResponse) -> String {
@@ -436,7 +456,11 @@ fn format_quantization_fit(f: &QuantizationFit) -> String {
 }
 
 fn format_plan_response(r: &PlanResponse) -> String {
-    let warnings_json: Vec<String> = r.warnings.iter().map(|w| format!(r#""{}""#, escape_json(w))).collect();
+    let warnings_json: Vec<String> = r
+        .warnings
+        .iter()
+        .map(|w| format!(r#""{}""#, escape_json(w)))
+        .collect();
     format!(
         r#"{{"plan":{},"fit":{},"warnings":[{}]}}"#,
         r.plan.to_json(),
